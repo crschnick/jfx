@@ -529,13 +529,76 @@ public class NGRegion extends NGGroup {
     }
 
     @Override protected boolean hasOverlappingContents() {
-        // It may be that this can be optimized further, but I'm a bit
-        // worried about it as I would have to check that the children do not
-        // overlap with the strokes, and the strokes don't overlap each other,
-        // and there are no backgrounds, etc. So there are a few fast paths
-        // that could be used, but not sure it is really of any benefit in
-        // the real cases.
-        return true;
+        // The contents overlap if a pixel can be drawn more than once, by the
+        // fills and images of the background, the strokes of the border and
+        // the children. The geometry is not checked here, so anything that is
+        // drawn in addition to a background or a border is assumed to overlap it.
+        final int layers = countBackgroundAndBorderLayers();
+        if (layers > 1) {
+            return true;
+        }
+        if (layers == 1) {
+            return !isEmpty();
+        }
+        // Only the children are drawn, which is the same as for a group
+        return super.hasOverlappingContents();
+    }
+
+    /**
+     * Counts the layers that the background and the border of this region draw,
+     * where a layer is something that draws each of its pixels only once. The
+     * counting stops at 2, which is also returned for a layer that can overlap
+     * itself.
+     */
+    private int countBackgroundAndBorderLayers() {
+        // A region without a shape and without a size does not draw a
+        // background or a border, see renderContent
+        if (shape == null && (width <= 0 || height <= 0)) {
+            return 0;
+        }
+
+        int count = 0;
+        final List<BackgroundFill> fills = background.getFills();
+        for (int i = 0, max = fills.size(); i < max; i++) {
+            if (!isTransparent(fills.get(i).getFill()) && ++count > 1) {
+                return count;
+            }
+        }
+        count += background.getImages().size();
+        if (count > 1) {
+            return 2;
+        }
+
+        final List<BorderStroke> strokes = border.getStrokes();
+        if (shape != null) {
+            // Only the strokes are drawn for a shape, each one as a single
+            // stroke of the shape, see renderAsShape
+            return Math.min(count + strokes.size(), 2);
+        }
+
+        if (!border.getImages().isEmpty()) {
+            // The slices of a border image are not checked for overlaps
+            return 2;
+        }
+        for (int i = 0, max = strokes.size(); i < max; i++) {
+            final BorderStroke stroke = strokes.get(i);
+            if (!stroke.isStrokeUniform()) {
+                // The sides are drawn one by one and can overlap at the
+                // corners, see renderBorderRectangle
+                return 2;
+            }
+            // All sides are drawn as a single rectangle, rounded rectangle or path
+            if (!isTransparent(stroke.getTopStroke())
+                    && stroke.getTopStyle() != BorderStrokeStyle.NONE
+                    && ++count > 1) {
+                return count;
+            }
+        }
+        return count;
+    }
+
+    private static boolean isTransparent(javafx.scene.paint.Paint paint) {
+        return paint instanceof Color color && color.getOpacity() == 0;
     }
 
     /**************************************************************************
