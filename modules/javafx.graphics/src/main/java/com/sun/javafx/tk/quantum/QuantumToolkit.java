@@ -587,9 +587,14 @@ public final class QuantumToolkit extends Toolkit {
     }
 
     void pulse(boolean collect) {
+        // A pulse can be run while another one is in progress, e.g. for the
+        // live repaint of a window that is resized during a pulse.
+        // The pulse loggers only track one pulse of the FX thread at a time,
+        // so the nested pulse is logged as a part of the outer pulse.
+        boolean logPulse = PULSE_LOGGING_ENABLED && inPulse == 0;
         try {
             inPulse++;
-            if (PULSE_LOGGING_ENABLED) {
+            if (logPulse) {
                 PulseLogger.pulseStart();
             }
 
@@ -607,7 +612,7 @@ public final class QuantumToolkit extends Toolkit {
             if (collect) collector.renderAll();
         } finally {
             inPulse--;
-            if (PULSE_LOGGING_ENABLED) {
+            if (logPulse) {
                 PulseLogger.pulseEnd();
             }
         }
