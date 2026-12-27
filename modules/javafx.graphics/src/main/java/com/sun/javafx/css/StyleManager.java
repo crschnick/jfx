@@ -2058,6 +2058,35 @@ final public class StyleManager {
             this.cache = new HashMap<>();
         }
 
+        private static long[] getAncestorStyleClasses(Node node) {
+            final long[] bits = new long[CompoundSelector.ANCESTOR_FILTER_WORDS];
+            Styleable parent = node.getStyleableParent();
+            while (parent != null) {
+                final List<String> styleClasses = parent instanceof Node parentNode
+                        ? NodeHelper.getStyleClassOrNull(parentNode)
+                        : parent.getStyleClass();
+                if (styleClasses != null) {
+                    for (int n = 0, nMax = styleClasses.size(); n < nMax; n++) {
+                        final String styleClass = styleClasses.get(n);
+                        if (styleClass != null) {
+                            CompoundSelector.addToAncestorFilter(bits, styleClass);
+                        }
+                    }
+                }
+                parent = parent.getStyleableParent();
+            }
+            return bits;
+        }
+
+        private static boolean containsAll(long[] bits, long[] filter) {
+            for (int n = 0; n < filter.length; n++) {
+                if ((bits[n] & filter[n]) != filter[n]) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         private StyleMap getStyleMap(CacheContainer cacheContainer, Node node, Set<PseudoClass>[] triggerStates, boolean hasInlineStyle) {
 
             if ((selectors == null || selectors.isEmpty()) && !hasInlineStyle) {
@@ -2080,9 +2109,29 @@ final public class StyleManager {
             long key[] = new long[selectorDataSize/Long.SIZE + 1];
             boolean nothingMatched = true;
 
+            long[] ancestorStyleClasses = null;
+
             for (int s = 0; s < selectorDataSize; s++) {
 
                 final Selector sel = selectors.get(s);
+
+                //
+                // A selector with a descendant combinator has to look at all ancestors
+                // of the node before it is known that it does not apply. Most selectors
+                // in the list do not apply, so first check whether the style classes
+                // that the selector requires on the ancestors occur at all.
+                //
+                if (sel instanceof CompoundSelector compoundSelector) {
+                    final long[] filter = compoundSelector.getAncestorFilter();
+                    if (filter != null) {
+                        if (ancestorStyleClasses == null) {
+                            ancestorStyleClasses = getAncestorStyleClasses(node);
+                        }
+                        if (!containsAll(ancestorStyleClasses, filter)) {
+                            continue;
+                        }
+                    }
+                }
 
                 //
                 // This particular flavor of applies takes a PseudoClassState[]

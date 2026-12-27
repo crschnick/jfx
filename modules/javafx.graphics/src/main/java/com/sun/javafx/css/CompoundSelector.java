@@ -94,6 +94,40 @@ final public class CompoundSelector extends Selector {
                 : Collections.EMPTY_LIST;
     }
 
+    static final int ANCESTOR_FILTER_WORDS = 4;
+
+    private long[] ancestorFilter;
+    private boolean ancestorFilterComputed;
+
+    /**
+     * Returns a bit set in which a bit is set for each style class that is required on an ancestor
+     * of a node for this selector to apply, or null if no style class is required on an ancestor.
+     * If one of these bits is not set for the style classes of the ancestors of a node,
+     * this selector does not apply to the node.
+     */
+    long[] getAncestorFilter() {
+        if (!ancestorFilterComputed) {
+            long[] filter = null;
+            for (int i = 0, max = selectors.size() - 1; i < max; i++) {
+                for (String styleClass : selectors.get(i).getStyleClassNames()) {
+                    if (filter == null) {
+                        filter = new long[ANCESTOR_FILTER_WORDS];
+                    }
+                    addToAncestorFilter(filter, styleClass);
+                }
+            }
+            ancestorFilter = filter;
+            ancestorFilterComputed = true;
+        }
+        return ancestorFilter;
+    }
+
+    static void addToAncestorFilter(long[] filter, String styleClass) {
+        int h = styleClass.hashCode();
+        h ^= h >>> 16;
+        filter[(h >>> 6) & (ANCESTOR_FILTER_WORDS - 1)] |= 1L << (h & 63);
+    }
+
     @Override
     public Set<String> getStyleClassNames() {
         return selectors.stream()
