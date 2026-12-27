@@ -33,6 +33,7 @@ import com.sun.javafx.geom.BaseBounds;
 import com.sun.javafx.geom.Point2D;
 import com.sun.javafx.geom.RectBounds;
 import com.sun.javafx.geom.Rectangle;
+import com.sun.javafx.geom.RoundRectUtil;
 import com.sun.javafx.geom.Shape;
 import com.sun.javafx.geom.transform.Affine2D;
 import com.sun.javafx.geom.transform.Affine3D;
@@ -813,6 +814,61 @@ public abstract class BaseShaderGraphics
 
         // the pgram params have been calculated in device space, so we use
         // identity transform here
+        if (type == MaskType.FILL_ROUNDRECT_CORNERS ||
+            type == MaskType.DRAW_ROUNDRECT_CORNERS)
+        {
+            // These shaders identify the corners by the signs of the texture
+            // coordinates, which therefore have to grow from the UL to the
+            // LR corner and be relative to the origin that was chosen by
+            // renderRoundRectCorners() instead of the center of the pgram.
+            float usign = (halfarea < 0f) ? -1f : 1f;
+            float vsign = -usign;
+            float uorigin = cornerOriginX * pwdist;
+            float vorigin = cornerOriginY * phdist;
+            uUL = uUL * usign - uorigin;    vUL = vUL * vsign - vorigin;
+            uUR = uUR * usign - uorigin;    vUR = vUR * vsign - vorigin;
+            uLL = uLL * usign - uorigin;    vLL = vLL * vsign - vorigin;
+            uLR = uLR * usign - uorigin;    vLR = vLR * vsign - vorigin;
+
+            float[] consts = cornerConsts;
+            int numConsts = (type == MaskType.FILL_ROUNDRECT_CORNERS) ? 16 : 32;
+            for (int i = 0; i < numConsts; i += 4) {
+                float cx = cornerArcs[i]     * pwdist;
+                float cy = cornerArcs[i + 1] * phdist;
+                float arcw = cornerArcs[i + 2] * pwdist;
+                float arch = cornerArcs[i + 3] * phdist;
+                // The radii are increased towards the origin, if possible,
+                // so that the edges of the corner do not move.
+                if (arcw < MIN_CORNER_RADIUS) {
+                    cx = Math.max(cx - (MIN_CORNER_RADIUS - arcw), 0f);
+                    arcw = MIN_CORNER_RADIUS;
+                }
+                if (arch < MIN_CORNER_RADIUS) {
+                    cy = Math.max(cy - (MIN_CORNER_RADIUS - arch), 0f);
+                    arch = MIN_CORNER_RADIUS;
+                }
+                consts[i]     = cx;
+                consts[i + 1] = cy;
+                consts[i + 2] = arcw;
+                consts[i + 3] = arch;
+            }
+
+            Shader shader =
+                context.validatePaintOp(this, rendertx, type,
+                                        cornerPaintX, cornerPaintY,
+                                        cornerPaintW, cornerPaintH,
+                                        consts, numConsts);
+            shader.setConstant("ocornerTL", consts[0],  consts[1],  consts[2],  consts[3]);
+            shader.setConstant("ocornerTR", consts[4],  consts[5],  consts[6],  consts[7]);
+            shader.setConstant("ocornerBL", consts[8],  consts[9],  consts[10], consts[11]);
+            shader.setConstant("ocornerBR", consts[12], consts[13], consts[14], consts[15]);
+            if (type == MaskType.DRAW_ROUNDRECT_CORNERS) {
+                shader.setConstant("icornerTL", consts[16], consts[17], consts[18], consts[19]);
+                shader.setConstant("icornerTR", consts[20], consts[21], consts[22], consts[23]);
+                shader.setConstant("icornerBL", consts[24], consts[25], consts[26], consts[27]);
+                shader.setConstant("icornerBR", consts[28], consts[29], consts[30], consts[31]);
+            }
+        }
         if (type == MaskType.DRAW_ROUNDRECT || type == MaskType.FILL_ROUNDRECT) {
             float oarcw = pwdist * arcfractw;
             float oarch = phdist * arcfracth;
@@ -929,6 +985,125 @@ public abstract class BaseShaderGraphics
                                                  uUL, vUL, uUR, vUR,
                                                  uLL, vLL, uLR, vLR,
                                                  pwdist, phdist);
+    }
+
+    // The shaders of the ROUNDRECT_CORNERS primitives cannot handle a radius
+    // of zero, so corners that are not rounded get this device space radius.
+    private static final float MIN_CORNER_RADIUS = 1f / 256f;
+
+    // The parameters of the ROUNDRECT_CORNERS primitives that are passed from
+    // renderRoundRectCorners() to renderGeneralRoundedPgram().
+    //
+    // cornerArcs holds 4 values for each corner (the center and the radii of
+    // its arc) in the order TL, TR, BL, BR, first for the outer and then for
+    // the inner rectangle.  The centers are distances from cornerOriginX,Y,
+    // which is relative to the center of the outer rectangle.  All of these
+    // are fractions of half of the size of the outer rectangle.
+    private static final float[] cornerArcs = new float[32];
+    private static float cornerOriginX;
+    private static float cornerOriginY;
+    private static float cornerPaintX;
+    private static float cornerPaintY;
+    private static float cornerPaintW;
+    private static float cornerPaintH;
+    private static final float[] cornerConsts = new float[32];
+    private static final float[] cornerRadii = new float[RoundRectUtil.NUM_RADII];
+
+    private static void setCornerArcs(int off,
+                                      float x, float y, float w, float h,
+                                      float[] radii)
+    {
+        float[] r = cornerRadii;
+        RoundRectUtil.normalizeRadii(radii, w, h, r);
+
+        float[] arcs = cornerArcs;
+        float x1 = x + w;
+        float y1 = y + h;
+        // top left
+        arcs[off]      = x  + r[0];    arcs[off + 1]  = y  + r[1];
+        arcs[off + 2]  = r[0];         arcs[off + 3]  = r[1];
+        // top right
+        arcs[off + 4]  = x1 - r[2];    arcs[off + 5]  = y  + r[3];
+        arcs[off + 6]  = r[2];         arcs[off + 7]  = r[3];
+        // bottom left
+        arcs[off + 8]  = x  + r[6];    arcs[off + 9]  = y1 - r[7];
+        arcs[off + 10] = r[6];         arcs[off + 11] = r[7];
+        // bottom right
+        arcs[off + 12] = x1 - r[4];    arcs[off + 13] = y1 - r[5];
+        arcs[off + 14] = r[4];         arcs[off + 15] = r[5];
+    }
+
+    /**
+     * Renders a rounded rectangle whose corners can have different radii
+     * with a shader, less the area of the inner rounded rectangle if
+     * {@code iradii} is not {@code null}.
+     *
+     * @return {@code false} if nothing was rendered because the shaders
+     *         cannot render the specified geometry
+     */
+    private boolean renderRoundRectCorners(float ox, float oy, float ow, float oh,
+                                           float[] oradii,
+                                           float ix, float iy, float iw, float ih,
+                                           float[] iradii,
+                                           float bx, float by, float bw, float bh)
+    {
+        boolean hasInner = (iradii != null && iw > 0 && ih > 0);
+        int numArcs = hasInner ? 32 : 16;
+        float[] arcs = cornerArcs;
+        setCornerArcs(0, ox, oy, ow, oh, oradii);
+        if (hasInner) {
+            setCornerArcs(16, ix, iy, iw, ih, iradii);
+        }
+
+        // The shaders need an origin that has the centers of the arcs of
+        // the left corners to its left, those of the right corners to its
+        // right, and likewise for the top and bottom corners.  There is none
+        // if the arcs of diagonally opposite corners reach past each other.
+        float minx = Float.NEGATIVE_INFINITY;
+        float miny = Float.NEGATIVE_INFINITY;
+        float maxx = Float.POSITIVE_INFINITY;
+        float maxy = Float.POSITIVE_INFINITY;
+        for (int i = 0; i < numArcs; i += 16) {
+            minx = Math.max(minx, Math.max(arcs[i],      arcs[i + 8]));
+            maxx = Math.min(maxx, Math.min(arcs[i + 4],  arcs[i + 12]));
+            miny = Math.max(miny, Math.max(arcs[i + 1],  arcs[i + 5]));
+            maxy = Math.min(maxy, Math.min(arcs[i + 9],  arcs[i + 13]));
+        }
+        // The centers of two adjacent corners coincide, up to rounding
+        // errors, if their radii add up to the size of the rectangle.
+        float tolx = ow * 1e-4f + Math.ulp(Math.abs(ox) + ow) * 4f;
+        float toly = oh * 1e-4f + Math.ulp(Math.abs(oy) + oh) * 4f;
+        if (!(minx - maxx <= tolx && miny - maxy <= toly)) {
+            return false;
+        }
+        float originx = (minx + maxx) * 0.5f;
+        float originy = (miny + maxy) * 0.5f;
+
+        float halfw = ow * 0.5f;
+        float halfh = oh * 0.5f;
+        for (int i = 0; i < numArcs; i += 4) {
+            float cx = arcs[i]     - originx;
+            float cy = arcs[i + 1] - originy;
+            // left and top corners
+            if ((i & 4) == 0) cx = -cx;
+            if ((i & 8) == 0) cy = -cy;
+            arcs[i]     = Math.max(cx, 0f) / halfw;
+            arcs[i + 1] = Math.max(cy, 0f) / halfh;
+            arcs[i + 2] /= halfw;
+            arcs[i + 3] /= halfh;
+        }
+        cornerOriginX = (originx - (ox + halfw)) / halfw;
+        cornerOriginY = (originy - (oy + halfh)) / halfh;
+        cornerPaintX = bx;
+        cornerPaintY = by;
+        cornerPaintW = bw;
+        cornerPaintH = bh;
+
+        renderGeneralRoundedRect(ox, oy, ow, oh, 0f, 0f,
+                                 hasInner ? MaskType.DRAW_ROUNDRECT_CORNERS
+                                          : MaskType.FILL_ROUNDRECT_CORNERS,
+                                 null);
+        return true;
     }
 
     AffineBase getPaintTextureTx(BaseTransform renderTx, Shader shader,
@@ -1583,6 +1758,37 @@ public abstract class BaseShaderGraphics
         }
         renderGeneralRoundedRect(x, y, w, h, arcw, arch,
                                  MaskType.FILL_ROUNDRECT, null);
+    }
+
+    @Override
+    public void fillRoundRect(float x, float y, float w, float h, float[] radii) {
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        if (isComplexPaint || !isAntialiasedShape() ||
+            !renderRoundRectCorners(x, y, w, h, radii, 0f, 0f, 0f, 0f, null,
+                                    x, y, w, h))
+        {
+            super.fillRoundRect(x, y, w, h, radii);
+        }
+    }
+
+    @Override
+    public void fillRoundRectRing(float ox, float oy, float ow, float oh, float[] oradii,
+                                  float ix, float iy, float iw, float ih, float[] iradii,
+                                  float bx, float by, float bw, float bh)
+    {
+        if (ow <= 0 || oh <= 0) {
+            return;
+        }
+        if (isComplexPaint || !isAntialiasedShape() ||
+            !renderRoundRectCorners(ox, oy, ow, oh, oradii, ix, iy, iw, ih, iradii,
+                                    bx, by, bw, bh))
+        {
+            Shape ring = RoundRectUtil.createRing(ox, oy, ow, oh, oradii,
+                                                  ix, iy, iw, ih, iradii);
+            renderShape(ring, null, bx, by, bw, bh);
+        }
     }
 
     @Override

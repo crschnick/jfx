@@ -29,8 +29,10 @@ import java.nio.ByteBuffer;
 import com.sun.glass.ui.Screen;
 import com.sun.javafx.font.FontStrike;
 import com.sun.javafx.font.Glyph;
+import com.sun.javafx.geom.Path2D;
 import com.sun.javafx.geom.RectBounds;
 import com.sun.javafx.geom.Rectangle;
+import com.sun.javafx.geom.RoundRectUtil;
 import com.sun.javafx.geom.Shape;
 import com.sun.javafx.geom.transform.BaseTransform;
 import com.sun.javafx.geom.transform.GeneralTransform3D;
@@ -125,6 +127,51 @@ public interface Graphics {
     public void fillRect(float x, float y, float width, float height);
     public void fillRoundRect(float x, float y, float width, float height, float arcw, float arch);
     public void fillEllipse(float x, float y, float width, float height);
+
+    /**
+     * Fills a rounded rectangle whose corners can have different radii.
+     * The radii are specified as described by {@link RoundRectUtil} and are
+     * normalized as described by
+     * {@link RoundRectUtil#normalizeRadii(float[], float, float, float[])}.
+     */
+    public default void fillRoundRect(float x, float y, float width, float height, float[] radii) {
+        if (width <= 0 || height <= 0) {
+            return;
+        }
+        Path2D path = new Path2D();
+        RoundRectUtil.appendRoundRect(path, x, y, width, height, radii);
+        fill(path);
+    }
+
+    /**
+     * Fills the area between an outer and an inner rounded rectangle whose
+     * corners can have different radii, see
+     * {@link #fillRoundRect(float, float, float, float, float[])}.
+     * The inner rectangle must not extend beyond the outer rectangle. If it
+     * is empty, then the entire outer rectangle is filled.
+     * <p>
+     * A proportional paint is relative to the specified paint bounds instead
+     * of the bounds of the filled area. This allows an outline to be painted
+     * like a stroke, for which such a paint is relative to the stroked shape.
+     */
+    public default void fillRoundRectRing(float ox, float oy, float owidth, float oheight, float[] oradii,
+                                          float ix, float iy, float iwidth, float iheight, float[] iradii,
+                                          float bx, float by, float bwidth, float bheight) {
+        if (owidth <= 0 || oheight <= 0) {
+            return;
+        }
+        Path2D path = RoundRectUtil.createRing(ox, oy, owidth, oheight, oradii,
+                                               ix, iy, iwidth, iheight, iradii);
+        if (getPaint().isProportional()) {
+            // The node bounds take precedence over the bounds of the path.
+            setNodeBounds(new RectBounds(bx, by, bx + bwidth, by + bheight));
+            fill(path);
+            setNodeBounds(null);
+        } else {
+            fill(path);
+        }
+    }
+
     public void draw(Shape shape);
     public void drawLine(float x1, float y1, float x2, float y2);
     public void drawRect(float x, float y, float width, float height);

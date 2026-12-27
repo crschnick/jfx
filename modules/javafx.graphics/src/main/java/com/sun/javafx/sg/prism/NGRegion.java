@@ -57,6 +57,7 @@ import com.sun.javafx.application.PlatformImpl;
 import com.sun.javafx.geom.Path2D;
 import com.sun.javafx.geom.RectBounds;
 import com.sun.javafx.geom.Rectangle;
+import com.sun.javafx.geom.RoundRectUtil;
 import com.sun.javafx.geom.Shape;
 import com.sun.javafx.geom.transform.Affine2D;
 import com.sun.javafx.geom.transform.BaseTransform;
@@ -1121,15 +1122,7 @@ public class NGRegion extends NGGroup {
                         g.fillRoundRect(l, t, w, h, arcWidth, arcHeight);
                     }
                 } else {
-                    if (PULSE_LOGGING_ENABLED) {
-                        PulseLogger.incrementCounter("NGRegion renderBackgrounds slow path");
-                        PulseLogger.addMessage("Slow background path for " + getName());
-                    }
-                    // The edges are not uniform, so we have to render each edge independently
-                    // TODO document the issue number which will give us a fast path for rendering
-                    // non-uniform corners, and that we want to implement that instead of createPath2
-                    // below in such cases. (JDK-8090743)
-                    g.fill(createPath(width, height, t, l, b, r, radii));
+                    g.fillRoundRect(l, t, w, h, getRadii(radii));
                 }
             }
         }
@@ -1217,6 +1210,9 @@ public class NGRegion extends NGGroup {
                             if (ar > w) ar = w;
                             if (ar > h) ar = h;
                             g.drawRoundRect(l, t, w, h, ar, ar);
+                        } else if (canFillBorder(topStyle, topWidth, radii)) {
+                            fillBorder(g, t, l, b, r, radii, topWidth, topWidth, topWidth, topWidth,
+                                       topStyle.getLineJoin() == StrokeLineJoin.ROUND);
                         } else {
                             // We do not have uniform radii, so we need to create a path that represents
                             // the stroke and then draw that.
@@ -1277,7 +1273,8 @@ public class NGRegion extends NGGroup {
                         g.drawLine(l, t, l, height - b);
                     }
                 }
-            } else {
+            } else if (!fillNonUniformBorder(g, stroke, t, l, b, r, radii,
+                                             topWidth, rightWidth, bottomWidth, leftWidth)) {
                 // In this case, we have different styles and/or strokes and/or widths on one or
                 // more sides, and either the radii are not uniform, or they are uniform but greater
                 // than 0. In this case we have to take a much slower rendering path by turning this
@@ -1636,6 +1633,149 @@ public class NGRegion extends NGGroup {
 
         g.setStroke(createStroke(bs, sbWidth, length, forceCentered));
         g.setPaint(sbFill);
+    }
+
+    /**
+     * Returns the given radii in the order that is described by {@link RoundRectUtil}.
+     */
+    private static float[] getRadii(CornerRadii radii) {
+        final float[] result = new float[RoundRectUtil.NUM_RADII];
+        result[0] = (float) radii.getTopLeftHorizontalRadius();
+        result[1] = (float) radii.getTopLeftVerticalRadius();
+        result[2] = (float) radii.getTopRightHorizontalRadius();
+        result[3] = (float) radii.getTopRightVerticalRadius();
+        result[4] = (float) radii.getBottomRightHorizontalRadius();
+        result[5] = (float) radii.getBottomRightVerticalRadius();
+        result[6] = (float) radii.getBottomLeftHorizontalRadius();
+        result[7] = (float) radii.getBottomLeftVerticalRadius();
+        return result;
+    }
+
+    private static boolean isSolidSide(BorderStrokeStyle style, float strokeWidth) {
+        return style != BorderStrokeStyle.NONE && strokeWidth > 0 && style.getDashArray().isEmpty();
+    }
+
+    /**
+     * Determines whether a border that has the given style and width on all four sides can be
+     * rendered by {@link #fillBorder} instead of stroking the path returned by {@link #createPath}.
+     */
+    private static boolean canFillBorder(BorderStrokeStyle style, float strokeWidth, CornerRadii radii) {
+        if (!isSolidSide(style, strokeWidth)) {
+            return false;
+        }
+        boolean allRounded = true;
+        final float[] r = getRadii(radii);
+        for (int i = 0; i < r.length; i += 2) {
+            if (!(r[i] > 0 && r[i + 1] > 0)) {
+                allRounded = false;
+            } else if (!isBorderArcRound(r[i], r[i + 1], strokeWidth)) {
+                return false;
+            }
+        }
+        // The join only matters for corners that are not rounded, for which the outer edge of
+        // the stroke is either a square corner (miter) or an arc (round).
+        return allRounded
+                || style.getLineJoin() == StrokeLineJoin.ROUND
+                || (style.getLineJoin() == StrokeLineJoin.MITER && style.getMiterLimit() >= Math.sqrt(2.0));
+    }
+
+    /**
+     * Determines whether the edges of a stroke along an arc with the given radii are approximated
+     * well by the elliptical arcs that {@link #fillBorder} uses for them. The flatter the arc is,
+     * the thinner the area between the two elliptical arcs gets halfway along the arc. This is the
+     * same test that the Graphics uses when drawing a rounded rectangle with uniform radii.
+     */
+    private static boolean isBorderArcRound(float hr, float vr, float strokeWidth) {
+        final float arcw = 2 * hr - strokeWidth / 2;
+        final float arch = 2 * vr - strokeWidth / 2;
+        return arcw <= 0 || arch <= 0 || (arcw * 2 > arch && arch * 2 > arcw);
+    }
+
+    /**
+     * Renders a border whose sides have different widths, including sides that are not drawn at
+     * all, if all of the sides that are drawn are solid lines of the same paint.
+     *
+     * @return false if nothing was rendered because the border does not meet these conditions
+     */
+    private boolean fillNonUniformBorder(Graphics g, BorderStroke stroke,
+                                         float t, float l, float bo, float ro, CornerRadii radii,
+                                         float topWidth, float rightWidth, float bottomWidth, float leftWidth) {
+        final BorderStrokeStyle[] styles = {
+            stroke.getTopStyle(), stroke.getRightStyle(), stroke.getBottomStyle(), stroke.getLeftStyle()
+        };
+        final javafx.scene.paint.Paint[] strokes = {
+            stroke.getTopStroke(), stroke.getRightStroke(), stroke.getBottomStroke(), stroke.getLeftStroke()
+        };
+        final float[] widths = { topWidth, rightWidth, bottomWidth, leftWidth };
+
+        javafx.scene.paint.Paint paint = null;
+        for (int i = 0; i < 4; i++) {
+            if (styles[i] == BorderStrokeStyle.NONE || widths[i] <= 0) {
+                widths[i] = 0;
+            } else if (!isSolidSide(styles[i], widths[i])) {
+                return false;
+            } else if (paint == null) {
+                paint = strokes[i];
+            } else if (!paint.equals(strokes[i])) {
+                return false;
+            }
+        }
+        if (paint == null || (paint instanceof Color color && color.getOpacity() == 0f)) {
+            return true;
+        }
+
+        g.setPaint(getPlatformPaint(paint));
+        fillBorder(g, t, l, bo, ro, radii, widths[0], widths[1], widths[2], widths[3], false);
+        return true;
+    }
+
+    /**
+     * Renders a border with solid lines, centered on the same rounded rectangle as the path returned
+     * by {@link #createPath}, by filling the area between its outer and its inner edge. The radii of
+     * an arc of the outer edge are larger and those of the inner edge smaller by half of the widths
+     * of the two sides that the arc connects, so that the width of the border changes gradually
+     * between two sides of different widths.
+     *
+     * @param roundJoin whether the outer edge is rounded at corners of the path that are not rounded
+     */
+    private void fillBorder(Graphics g, float t, float l, float bo, float ro, CornerRadii radii,
+                            float topWidth, float rightWidth, float bottomWidth, float leftWidth,
+                            boolean roundJoin) {
+        final float ht = topWidth / 2;
+        final float hr = rightWidth / 2;
+        final float hb = bottomWidth / 2;
+        final float hl = leftWidth / 2;
+        final float r = width - ro;
+        final float b = height - bo;
+
+        final float[] outer = getRadii(radii);
+        final float[] inner = new float[RoundRectUtil.NUM_RADII];
+        setBorderCorner(outer, inner, 0, hl, ht, roundJoin);
+        setBorderCorner(outer, inner, 2, hr, ht, roundJoin);
+        setBorderCorner(outer, inner, 4, hr, hb, roundJoin);
+        setBorderCorner(outer, inner, 6, hl, hb, roundJoin);
+
+        // Proportional paints are relative to the path, as they are when the path is stroked.
+        g.fillRoundRectRing(l - hl, t - ht, (r + hr) - (l - hl), (b + hb) - (t - ht), outer,
+                            l + hl, t + ht, (r - hr) - (l + hl), (b - hb) - (t + ht), inner,
+                            l, t, r - l, b - t);
+    }
+
+    private static void setBorderCorner(float[] outer, float[] inner, int index,
+                                        float halfWidthH, float halfWidthV, boolean roundJoin) {
+        final float hr = outer[index];
+        final float vr = outer[index + 1];
+        if (hr > 0 && vr > 0) {
+            outer[index] = hr + halfWidthH;
+            outer[index + 1] = vr + halfWidthV;
+            inner[index] = hr - halfWidthH;
+            inner[index + 1] = vr - halfWidthV;
+        } else {
+            outer[index] = roundJoin ? halfWidthH : 0;
+            outer[index + 1] = roundJoin ? halfWidthV : 0;
+            inner[index] = 0;
+            inner[index + 1] = 0;
+        }
     }
 
     /**

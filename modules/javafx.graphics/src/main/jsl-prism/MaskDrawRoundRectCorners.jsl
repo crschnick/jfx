@@ -1,0 +1,82 @@
+/*
+ * Copyright (c) 2026, Oracle and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ *
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Oracle designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Oracle, 500 Oracle Parkway, Redwood Shores, CA 94065 USA
+ * or visit www.oracle.com if you need additional information or have any
+ * questions.
+ */
+
+/*
+ * This shader fills the space between an outer and an inner round rect whose
+ * corners can all have different (elliptical) radii, which is the outline of
+ * such a round rect, including outlines that do not have the same width on
+ * all 4 sides.
+ *
+ * See MaskFillRoundRectCorners.jsl for a description of the calculations,
+ * which are performed once for each of the 2 round rects before the 2
+ * coverages are subtracted.  Both round rects share the same origin.
+ */
+
+param float4 ocornerTL;
+param float4 ocornerTR;
+param float4 ocornerBL;
+param float4 ocornerBR;
+param float4 icornerTL;
+param float4 icornerTR;
+param float4 icornerBL;
+param float4 icornerBR;
+
+float cornercov(float2 abstco, float4 corner, float4 opposite)
+{
+    float2 arcreltco = abstco - corner.xy;
+
+    float2 cov = clamp(corner.zw + 0.5 - arcreltco, 0.0, 1.0);
+    float2 oppcov = min(opposite.xy + opposite.zw + 0.5 + abstco, 1.0);
+    cov = max(cov + oppcov - 1.0, 0.0);
+
+    float2 ecctco = max(arcreltco, 0.0001) / corner.zw;
+    float ecclen = length(ecctco);
+    float arcdist = (ecclen - 1.0) * ecclen / length(ecctco / corner.zw);
+    float arccov = clamp(0.5 - arcdist, 0.0, 1.0);
+
+    float inarc = clamp(min(arcreltco.x, arcreltco.y) * 10000.0, 0.0, 1.0);
+
+    return min(cov.x * cov.y, mix(1.0, arccov, inarc));
+}
+
+float mask(float2 tco)
+{
+    float2 side = clamp(tco * 100000.0, 0.0, 1.0);
+    float2 abstco = abs(tco);
+
+    float4 ocorner = mix(mix(ocornerTL, ocornerTR, side.x),
+                         mix(ocornerBL, ocornerBR, side.x), side.y);
+    float4 oopposite = mix(mix(ocornerBR, ocornerBL, side.x),
+                           mix(ocornerTR, ocornerTL, side.x), side.y);
+    float4 icorner = mix(mix(icornerTL, icornerTR, side.x),
+                         mix(icornerBL, icornerBR, side.x), side.y);
+    float4 iopposite = mix(mix(icornerBR, icornerBL, side.x),
+                           mix(icornerTR, icornerTL, side.x), side.y);
+
+    float ocov = cornercov(abstco, ocorner, oopposite);
+    float icov = cornercov(abstco, icorner, iopposite);
+
+    return clamp(ocov - icov, 0.0, 1.0);
+}

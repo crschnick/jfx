@@ -1,0 +1,93 @@
+/*
+ * Copyright (c) 2026, Oracle and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ *
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Oracle designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Oracle, 500 Oracle Parkway, Redwood Shores, CA 94065 USA
+ * or visit www.oracle.com if you need additional information or have any
+ * questions.
+ */
+
+/*
+ * This shader fills a round rect whose 4 corners can all have different
+ * (elliptical) radii, including corners that are not rounded at all.
+ *
+ * The texture coordinates measure pixel distances as described in
+ * MaskFillPgram.jsl, except that X always grows towards the right and Y
+ * towards the bottom edge of the round rect, and that they are relative to
+ * an origin for which the arc of every corner is contained in the quadrant
+ * of that corner.  The signs of the coordinates then select the corner that
+ * a pixel is compared to.
+ *
+ * The coverage of a pixel is the smaller of 2 values:
+ *
+ * - The coverage by the straight edges, which is the part of the pixel
+ *   between the 2 edges of its corner and the 2 edges of the diagonally
+ *   opposite corner.  The latter matter if the origin is less than half a
+ *   pixel away from an edge.
+ * - The coverage by the arc, for pixels that are beyond the center of the
+ *   arc in both directions.  With "len" being the distance to the center in
+ *   the "eccentric" coordinates of the arc (see MaskFillEllipse.jsl), the
+ *   distance to the arc in pixels is estimated as (len - 1) divided by the
+ *   length of the gradient of len.  This is exact for circular arcs and
+ *   where an arc meets a straight edge, so the coverage of the straight
+ *   edges does not depend on the radii and there is no seam between 2
+ *   quadrants with different radii.
+ *
+ * The radii must be greater than zero.  A corner that is not rounded has
+ * very small radii, for which the first of the 2 values is always smaller.
+ */
+
+// xy is the distance of the center of the arc from the origin
+// zw are the radii of the arc
+param float4 ocornerTL;
+param float4 ocornerTR;
+param float4 ocornerBL;
+param float4 ocornerBR;
+
+float cornercov(float2 abstco, float4 corner, float4 opposite)
+{
+    float2 arcreltco = abstco - corner.xy;
+
+    float2 cov = clamp(corner.zw + 0.5 - arcreltco, 0.0, 1.0);
+    float2 oppcov = min(opposite.xy + opposite.zw + 0.5 + abstco, 1.0);
+    cov = max(cov + oppcov - 1.0, 0.0);
+
+    // The clamp avoids a division by zero for points on the axes of the arc.
+    float2 ecctco = max(arcreltco, 0.0001) / corner.zw;
+    float ecclen = length(ecctco);
+    float arcdist = (ecclen - 1.0) * ecclen / length(ecctco / corner.zw);
+    float arccov = clamp(0.5 - arcdist, 0.0, 1.0);
+
+    // 1.0 if this point is beyond the center of the arc in both directions
+    float inarc = clamp(min(arcreltco.x, arcreltco.y) * 10000.0, 0.0, 1.0);
+
+    return min(cov.x * cov.y, mix(1.0, arccov, inarc));
+}
+
+float mask(float2 tco)
+{
+    // 0.0 for the left and top quadrants, 1.0 for the right and bottom ones
+    float2 side = clamp(tco * 100000.0, 0.0, 1.0);
+    float4 corner = mix(mix(ocornerTL, ocornerTR, side.x),
+                        mix(ocornerBL, ocornerBR, side.x), side.y);
+    float4 opposite = mix(mix(ocornerBR, ocornerBL, side.x),
+                          mix(ocornerTR, ocornerTL, side.x), side.y);
+
+    return cornercov(abs(tco), corner, opposite);
+}

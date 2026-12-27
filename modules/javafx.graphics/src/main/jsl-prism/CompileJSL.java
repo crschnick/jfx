@@ -74,6 +74,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
  *     {Fill,Draw}Pgram
  *     {Fill,Draw}Ellipse
  *     {Fill,Draw}RoundRect
+ *     {Fill,Draw}RoundRectCorners
  *
  *   Paints
  *     Color
@@ -111,7 +112,11 @@ public class CompileJSL {
         FILL_ROUNDRECT ("FillRoundRect",  InputParam.TEXCOORD0, InputParam.TEXCOORD1),
         DRAW_ROUNDRECT ("DrawRoundRect",  InputParam.TEXCOORD0, InputParam.TEXCOORD1),
         DRAW_SEMIROUNDRECT
-                       ("DrawSemiRoundRect", InputParam.TEXCOORD0, InputParam.TEXCOORD1);
+                       ("DrawSemiRoundRect", InputParam.TEXCOORD0, InputParam.TEXCOORD1),
+        FILL_ROUNDRECT_CORNERS
+                       ("FillRoundRectCorners", InputParam.TEXCOORD0),
+        DRAW_ROUNDRECT_CORNERS
+                       ("DrawRoundRectCorners", InputParam.TEXCOORD0);
 
         private String name;
         private InputParam[] inputParams;

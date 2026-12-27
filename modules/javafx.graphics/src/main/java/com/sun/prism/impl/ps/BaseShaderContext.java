@@ -25,6 +25,7 @@
 
 package com.sun.prism.impl.ps;
 
+import java.util.Arrays;
 import com.sun.glass.ui.Screen;
 import com.sun.javafx.geom.Rectangle;
 import com.sun.javafx.geom.transform.Affine3D;
@@ -96,7 +97,9 @@ public abstract class BaseShaderContext extends BaseContext {
         DRAW_ELLIPSE   ("DrawEllipse", FILL_ELLIPSE),
         FILL_ROUNDRECT ("FillRoundRect"),
         DRAW_ROUNDRECT ("DrawRoundRect", FILL_ROUNDRECT),
-        DRAW_SEMIROUNDRECT("DrawSemiRoundRect");
+        DRAW_SEMIROUNDRECT("DrawSemiRoundRect"),
+        FILL_ROUNDRECT_CORNERS("FillRoundRectCorners"),
+        DRAW_ROUNDRECT_CORNERS("DrawRoundRectCorners", FILL_ROUNDRECT_CORNERS);
 
         private String name;
         private MaskType filltype;
@@ -123,7 +126,7 @@ public abstract class BaseShaderContext extends BaseContext {
         }
     }
 
-    // mask type     4 bits (14 types)
+    // mask type     4 bits (16 types)
     // paint type    2 bits
     // paint opts    2 bits
     private static final int NUM_STOCK_SHADER_SLOTS =
@@ -191,6 +194,7 @@ public abstract class BaseShaderContext extends BaseContext {
         private float lastConst4 = Float.NaN;
         private float lastConst5 = Float.NaN;
         private float lastConst6 = Float.NaN;
+        private float[] lastConsts = new float[0];
         private boolean lastState3D = false;
 
         public Texture[] getLastTextures() { return lastTextures; }
@@ -394,6 +398,29 @@ public abstract class BaseShaderContext extends BaseContext {
             state.lastConst4 = k4;
             state.lastConst5 = k5;
             state.lastConst6 = k6;
+        }
+
+        return validatePaintOp(g, xform, maskType, null, bx, by, bw, bh);
+    }
+
+    Shader validatePaintOp(BaseShaderGraphics g, BaseTransform xform,
+                           MaskType maskType,
+                           float bx, float by, float bw, float bh,
+                           float[] consts, int numConsts)
+    {
+        if (checkDisposed()) return null;
+
+        // Same check as above.  The two sets of last values can be
+        // independent since a change of the shader also flushes.
+        if (!Arrays.equals(state.lastConsts, 0, state.lastConsts.length,
+                           consts, 0, numConsts))
+        {
+            flushVertexBuffer();
+
+            if (state.lastConsts.length != numConsts) {
+                state.lastConsts = new float[numConsts];
+            }
+            System.arraycopy(consts, 0, state.lastConsts, 0, numConsts);
         }
 
         return validatePaintOp(g, xform, maskType, null, bx, by, bw, bh);
