@@ -91,6 +91,13 @@ public class ScrollPaneSkin extends SkinBase<ScrollPane> {
 
     private static final double PAN_THRESHOLD = 0.5;
 
+    // The viewport is only cached as an image if
+    // javafx.scene.control.skin.ScrollPaneSkin.cacheViewport
+    // is set to true. The image has to be rendered again in full whenever
+    // the content scrolls or changes, which costs more than it saves for
+    // content that is not static.
+    private static final boolean CACHE_VIEWPORT = Boolean.getBoolean("javafx.scene.control.skin.ScrollPaneSkin.cacheViewport");
+
 
 
     /* *************************************************************************
@@ -651,7 +658,7 @@ public class ScrollPaneSkin extends SkinBase<ScrollPane> {
         };
         // prevent requestLayout requests from within scrollNode from percolating up
         viewRect.setManaged(false);
-        viewRect.setCache(true);
+        viewRect.setCache(CACHE_VIEWPORT);
         viewRect.getStyleClass().add("viewport");
 
         clipRect = new Rectangle();
