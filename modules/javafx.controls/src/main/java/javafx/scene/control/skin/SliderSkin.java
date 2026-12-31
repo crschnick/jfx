@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2010, 2022, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2010, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -385,9 +385,16 @@ public class SliderSkin extends SkinBase<Slider> {
 
         thumb.setOnMouseReleased(me -> {
             behavior.thumbReleased(me);
+            dragStart = null;
         });
 
         thumb.setOnMouseDragged(me -> {
+            // The thumb can receive drag events without a preceding press, e.g. when the press
+            // was consumed by an auto-hiding popup that it closed
+            if (dragStart == null) {
+                return;
+            }
+
             Point2D cur = thumb.localToParent(me.getX(), me.getY());
             double dragPos = (getSkinnable().getOrientation() == Orientation.HORIZONTAL) ?
                     cur.getX() - dragStart.getX() : -(cur.getY() - dragStart.getY());

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2011, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2011, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -25,25 +25,74 @@
 
 package test.javafx.scene.control.skin;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import com.sun.javafx.tk.Toolkit;
 import javafx.beans.value.ObservableValue;
 import javafx.geometry.Orientation;
+import javafx.scene.Node;
 import javafx.scene.control.Slider;
 import javafx.scene.control.skin.SliderSkin;
+import javafx.scene.input.MouseEvent;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import test.com.sun.javafx.scene.control.infrastructure.MouseEventFirer;
+import test.com.sun.javafx.scene.control.infrastructure.StageLoader;
 
 /**
  */
 public class SliderSkinTest {
     private Slider slider;
     private SliderSkinMock skin;
+    private StageLoader stageLoader;
 
     @BeforeEach
     public void setup() {
         slider = new Slider();
         skin = new SliderSkinMock(slider);
         slider.setSkin(skin);
+    }
+
+    @AfterEach
+    public void cleanup() {
+        if (stageLoader != null) {
+            stageLoader.dispose();
+        }
+    }
+
+    private MouseEventFirer showAndGetThumbFirer() {
+        slider.setValue(50);
+        stageLoader = new StageLoader(slider);
+        Toolkit.getToolkit().firePulse();
+        Node thumb = slider.lookup(".thumb");
+        assertNotNull(thumb);
+        return new MouseEventFirer(thumb);
+    }
+
+    // The press can be consumed elsewhere, e.g. by an auto-hiding popup that it closed
+    @Test public void thumbDragWithoutPressIsIgnored() {
+        MouseEventFirer firer = showAndGetThumbFirer();
+        assertDoesNotThrow(() -> firer.fireMouseEvent(MouseEvent.MOUSE_DRAGGED, 20, 0));
+        assertEquals(50, slider.getValue(), 0);
+    }
+
+    @Test public void thumbDragAfterReleaseWithoutPressIsIgnored() {
+        MouseEventFirer firer = showAndGetThumbFirer();
+        firer.fireMousePressed();
+        firer.fireMouseReleased();
+        firer.fireMouseEvent(MouseEvent.MOUSE_DRAGGED, 20, 0);
+        assertEquals(50, slider.getValue(), 0);
+    }
+
+    @Test public void thumbDragAfterPressChangesValue() {
+        MouseEventFirer firer = showAndGetThumbFirer();
+        firer.fireMousePressed();
+        firer.fireMouseEvent(MouseEvent.MOUSE_DRAGGED, 20, 0);
+        firer.fireMouseReleased(20, 0);
+        assertTrue(slider.getValue() > 50);
     }
 
     @Test public void maxWidthTracksPreferred() {
