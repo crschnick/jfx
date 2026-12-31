@@ -225,6 +225,26 @@ public class LoadTest extends TestBase {
         assertNotNull(webEngine.getDocument(), "Document is null");
     }
 
+    /**
+     * @test
+     * @bug 8199014
+     * summary fragment links in loadContent
+     */
+    @Test
+    public void testLoadContentWithFragmentLink() {
+        loadContent("<a id='link' href='#target'>Link</a><p id='target'>Target</p>");
+        assertEquals("", getEngine().getLocation(), "Unexpected location after load");
+
+        executeScript("document.getElementById('link').click()");
+
+        assertEquals("target", executeScript("document.querySelector(':target')?.id ?? ''"),
+                "Unexpected target element");
+        assertEquals("about:blank#target", executeScript("document.URL"), "Unexpected document URL");
+        assertEquals("about:blank#target", getEngine().getLocation(), "Unexpected location after click");
+        assertEquals("Link", executeScript("document.getElementById('link').textContent"),
+                "Content should not be reloaded");
+    }
+
     @Test
     public void testLoadLocalCSS() {
         load(new File("src/test/resources/test/html/dom.html"));

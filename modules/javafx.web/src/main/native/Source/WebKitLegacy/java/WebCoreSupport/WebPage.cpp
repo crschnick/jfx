@@ -1221,7 +1221,9 @@ JNIEXPORT void JNICALL Java_com_sun_webkit_WebPage_twkLoad
     std::span<const uint8_t> byteSpan(reinterpret_cast<const uint8_t*>(stringChars), stringLen);
     RefPtr<SharedBuffer> buffer = SharedBuffer::create(byteSpan);
 
-    ResourceResponse response(URL(), String(env, contentType), stringLen, "UTF-8"_s);
+    // JDK-8199014: The document needs a valid URL to resolve fragment links.
+    // The request URL has to stay empty, as it is used for WebEngine.location and the history.
+    ResourceResponse response(URL { aboutBlankURL() }, String(env, contentType), stringLen, "UTF-8"_s);
     FrameLoadRequest frameLoadRequest(
         *frame,
         ResourceRequest(URL({ }, ""_s)),
