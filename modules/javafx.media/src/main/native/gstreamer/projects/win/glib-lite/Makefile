@@ -10,8 +10,7 @@ FFI_TARGET = libffi.lib
 GLIB_TARGET = libglib.lib
 GMODULE_TARGET = libmodule.lib
 GOBJECT_TARGET = libgobject.lib
-GTHREAD_TARGET = libgthread.lib
-MODULES = $(FFI_TARGET) $(GLIB_TARGET) $(GMODULE_TARGET) $(GOBJECT_TARGET) $(GTHREAD_TARGET)
+MODULES = $(FFI_TARGET) $(GLIB_TARGET) $(GMODULE_TARGET) $(GOBJECT_TARGET)
 
 export BUILD_DIR = $(shell cygpath -u "$(OUTPUT_DIR)/$(BUILD_TYPE)")
 DEF_DIR = ../../../$(GLIB_BASE_DIR)/build/win32/vs100
@@ -27,8 +26,7 @@ SYSTEM_LIBS = Ws2_32.lib \
               user32.lib \
               shell32.lib \
               advapi32.lib \
-              ole32.lib \
-              Winmm.lib
+              ole32.lib
 
 LDFLAGS = -out:$(shell cygpath -ma $(TARGET)) -nologo -incremental:no -libpath:$(shell cygpath -ma $(BUILD_DIR)) -dll $(SYSTEM_LIBS) \
           -manifest -manifestfile:$(MANIFEST) -manifestuac:"level='asInvoker' uiAccess='false'" \
@@ -72,6 +70,3 @@ $(BUILD_DIR)/$(GMODULE_TARGET):
 
 $(BUILD_DIR)/$(GOBJECT_TARGET): $(BUILD_DIR)/$(FFI_TARGET)
 	$(MAKE) TARGET=$(BUILD_DIR)/$(GOBJECT_TARGET) -f Makefile.gobject
-
-$(BUILD_DIR)/$(GTHREAD_TARGET):
-	$(MAKE) TARGET=$(BUILD_DIR)/$(GTHREAD_TARGET) -f Makefile.gthread

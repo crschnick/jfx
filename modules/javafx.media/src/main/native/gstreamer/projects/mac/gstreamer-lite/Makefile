@@ -75,8 +75,7 @@ LDFLAGS += -L$(BUILD_DIR) \
            -lglib-lite \
            -framework CoreAudio \
            -framework AudioUnit \
-           -framework CoreServices \
-           -framework AudioToolbox
+           -framework CoreFoundation
 
 C_SOURCES = gstreamer/gst/gst.c \
             gstreamer/gst/gstallocator.c \

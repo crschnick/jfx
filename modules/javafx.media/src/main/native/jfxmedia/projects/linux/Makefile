@@ -78,7 +78,7 @@ ifdef HOST_COMPILE
 
 
 	PACKAGES_INCLUDES := $(shell pkg-config --cflags glib-2.0)
-	PACKAGES_LIBS := $(shell pkg-config --libs glib-2.0 gobject-2.0 gmodule-2.0 gthread-2.0)
+	PACKAGES_LIBS := $(shell pkg-config --libs glib-2.0 gobject-2.0)
 
 	INCLUDES = $(BASE_INCLUDES) \
 		   -I$(JAVA_HOME)/include \
@@ -89,7 +89,7 @@ ifdef HOST_COMPILE
 	           -I$(PLUGINS_DIR) \
 		  $(PACKAGES_INCLUDES)
 
-	LDFLAGS = -Wl,-rpath,\$$ORIGIN -L$(BUILD_DIR) -lgstreamer-lite $(PACKAGES_LIBS) \
+	LDFLAGS = -Wl,-rpath,\$$ORIGIN -L$(BUILD_DIR) -lgstreamer-lite $(PACKAGES_LIBS) -lpthread \
             -z relro \
             -static-libgcc -static-libstdc++ -Wl,--gc-sections
 else

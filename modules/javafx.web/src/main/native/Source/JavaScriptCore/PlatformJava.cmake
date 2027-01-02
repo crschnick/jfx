@@ -8,10 +8,6 @@ if (APPLE)
     )
 endif()
 
-list(APPEND JavaScriptCore_LIBRARIES
-    ${JAVA_JVM_LIBRARY}
-)
-
 list(APPEND JavaScriptCore_SYSTEM_INCLUDE_DIRECTORIES
     ${JAVA_INCLUDE_PATH}
     ${JAVA_INCLUDE_PATH2}

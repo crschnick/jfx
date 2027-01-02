@@ -58,8 +58,6 @@ INCLUDES += -I$(LIBFFI_DIR)/src/x86 \
 endif
 
 LDFLAGS += -Wl,-install_name,@rpath/$(TARGET_NAME) \
-           -Wl,-framework \
-           -Wl,CoreServices \
            -liconv \
            -L$(BUILD_DIR) -lffi
 

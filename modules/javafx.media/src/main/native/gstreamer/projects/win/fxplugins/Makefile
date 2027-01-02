@@ -21,11 +21,9 @@ SYSTEM_LIBS = glib-lite.lib \
               strmiids.lib \
               kernel32.lib \
               user32.lib \
-              shell32.lib \
               advapi32.lib \
               ole32.lib \
               oleaut32.lib \
-              strmiids.lib \
               Mfplat.lib \
               mfuuid.lib \
               Mfreadwrite.lib

@@ -72,7 +72,7 @@ INCLUDES = -I$(JAVA_HOME)/include \
 
 LDFLAGS += -L$(BUILD_DIR) \
           -lobjc \
-          -framework Cocoa \
+          -framework Foundation \
           -framework CoreVideo
 
 # ------------------------------------------------------------------
@@ -207,7 +207,6 @@ AVF_LDFLAGS = $(LDFLAGS) \
               -framework AVFoundation \
               -framework CoreMedia \
               -framework Accelerate \
-              -framework AudioUnit \
               -framework MediaToolbox \
               -lgstreamer-lite \
               -lglib-lite

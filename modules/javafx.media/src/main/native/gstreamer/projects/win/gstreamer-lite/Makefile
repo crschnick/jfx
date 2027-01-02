@@ -23,8 +23,6 @@ SYSTEM_LIBS = glib-lite.lib \
               Ws2_32.lib \
               kernel32.lib \
               user32.lib \
-              shell32.lib \
-              advapi32.lib \
               ole32.lib \
               DSound.lib
 

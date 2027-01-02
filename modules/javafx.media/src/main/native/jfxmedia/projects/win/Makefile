@@ -88,11 +88,7 @@ CFLAGS = -DWIN32 \
 
 LIBS = gstreamer-lite.lib \
        glib-lite.lib \
-       Winmm.lib \
-       kernel32.lib \
-       user32.lib \
-       comdlg32.lib \
-       advapi32.lib
+       kernel32.lib
 
 MANIFEST = $(shell cygpath -ma "$(BUILD_DIR)/$(BASE_NAME).manifest")
 PDB      = $(shell cygpath -ma "$(BUILD_DIR)/$(BASE_NAME).pdb")

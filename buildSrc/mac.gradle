@@ -152,24 +152,17 @@ def ccFlags = [
         IS_STATIC_BUILD ? "-DSTATIC_BUILD" : "",
         IS_DEBUG_NATIVE ? "-DDEBUG" : ["-O3", "-DNDEBUG"]].flatten()
 
-def dynamicLinkFlags = [
-        commonParams,
-        "-framework", "AppKit",
-        "-framework", "ApplicationServices",
-        "-framework", "Carbon",
-        "-framework", "OpenGL",
-        "-framework", "QuartzCore",
-        "-framework", "Security",
-        "-framework", "Network",
-        "-framework", "Metal",
-        "-dynamiclib", "-lobjc"].flatten();
-def dynamicLinkFlagsAlt = ["-dynamiclib", commonParams].flatten()
+def dynamicLinkFlags = ["-dynamiclib", commonParams].flatten()
 
 def staticLinkFlags = ["-static"].flatten();
 
 def linkFlags = IS_STATIC_BUILD ? staticLinkFlags : dynamicLinkFlags
 
-def linkFlagsAlt = IS_STATIC_BUILD ? staticLinkFlags : dynamicLinkFlagsAlt
+// Returns the link flags for a library that uses the specified frameworks
+def linkFlagsWithFrameworks = { List<String> frameworks ->
+    return IS_STATIC_BUILD ? staticLinkFlags :
+            [dynamicLinkFlags, frameworks.collect { ["-framework", it] }].flatten()
+}
 
 def toolchainDir
 def metalToolchainDir
@@ -240,14 +233,16 @@ MAC.glass.ccFlags = [ccFlags,
     "-DMACOS_MIN_VERSION_MINOR=$macOSMinVersionMinor",
     "-Werror"].flatten()
 MAC.glass.linker = linker
-MAC.glass.linkFlags = [linkFlags].flatten()
+MAC.glass.linkFlags = [
+    linkFlagsWithFrameworks(["AppKit", "ApplicationServices", "Carbon", "OpenGL", "QuartzCore", "Network", "Metal"]),
+    IS_STATIC_BUILD ? [] : "-lobjc"].flatten()
 MAC.glass.lib = "glass"
 
 MAC.decora = [:]
 MAC.decora.compiler = compiler
 MAC.decora.ccFlags = ["-O1", "-ffast-math", "-c", IS_STATIC_BUILD ? "-DSTATIC_BUILD" : "", ccBaseFlags].flatten()
 MAC.decora.linker = linker
-MAC.decora.linkFlags = linkFlagsAlt
+MAC.decora.linkFlags = linkFlags
 MAC.decora.lib = "decora_sse"
 
 MAC.prism = [:]
@@ -256,7 +251,7 @@ MAC.prism.nativeSource = file("${project("graphics").projectDir}/src/main/native
 MAC.prism.compiler = compiler
 MAC.prism.ccFlags = ["-O3", "-DINLINE=inline", "-c", IS_STATIC_BUILD ? "-DSTATIC_BUILD" : "", ccBaseFlags].flatten()
 MAC.prism.linker = linker
-MAC.prism.linkFlags = linkFlagsAlt
+MAC.prism.linkFlags = linkFlags
 MAC.prism.lib = "prism_common"
 
 MAC.prismSW = [:]
@@ -289,7 +284,9 @@ MAC.prismES2.nativeSource = [
 MAC.prismES2.compiler = compiler
 MAC.prismES2.ccFlags = ["-DGL_SILENCE_DEPRECATION", "-DMACOSX", ccFlags].flatten()
 MAC.prismES2.linker = linker
-MAC.prismES2.linkFlags = [linkFlags].flatten()
+MAC.prismES2.linkFlags = [
+    linkFlagsWithFrameworks(["AppKit", "Foundation", "OpenGL"]),
+    IS_STATIC_BUILD ? [] : "-lobjc"].flatten()
 MAC.prismES2.lib = "prism_es2"
 
 MAC.prismMTL = [:]
@@ -300,7 +297,9 @@ MAC.prismMTL.nativeSource = [
 MAC.prismMTL.compiler = compiler
 MAC.prismMTL.ccFlags = ["-I${project("graphics").projectDir}/build/gensrc/mtl-headers", "-DMACOSX", "-Werror=objc-method-access", ccFlags].flatten()
 MAC.prismMTL.linker = linker
-MAC.prismMTL.linkFlags = [linkFlags].flatten()
+MAC.prismMTL.linkFlags = [
+    linkFlagsWithFrameworks(["Foundation", "Metal"]),
+    IS_STATIC_BUILD ? [] : "-lobjc"].flatten()
 MAC.prismMTL.lib = "prism_mtl"
 
 def closedDir = file("$projectDir/../rt-closed")
@@ -312,7 +311,7 @@ MAC.font.nativeSource = [file("${project("graphics").projectDir}/src/main/native
 MAC.font.compiler = compiler
 MAC.font.ccFlags = ["-DJFXFONT_PLUS", ccFlags].flatten()
 MAC.font.linker = linker
-MAC.font.linkFlags = [linkFlags].flatten()
+MAC.font.linkFlags = linkFlagsWithFrameworks(["CoreFoundation", "CoreGraphics", "CoreText"])
 MAC.font.lib = "javafx_font"
 
 MAC.media = [:]

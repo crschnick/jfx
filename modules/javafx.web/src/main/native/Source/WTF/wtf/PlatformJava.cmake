@@ -30,10 +30,6 @@ list(APPEND WTF_SOURCES
     java/CPUTimeJava.cpp
 )
 
-list(APPEND WTF_LIBRARIES
-    "${JAVA_JVM_LIBRARY}"
-)
-
 list(APPEND WTF_SYSTEM_INCLUDE_DIRECTORIES
 	  "${JDK_INCLUDE_DIRS}"
 )
@@ -80,11 +76,11 @@ if (APPLE)
         text/cocoa/StringImplCocoa.mm
     )
 
-    find_library(COCOA_LIBRARY Cocoa)
+    find_library(FOUNDATION_LIBRARY Foundation)
     find_library(COREFOUNDATION_LIBRARY CoreFoundation)
     list(APPEND WTF_LIBRARIES
         ${COREFOUNDATION_LIBRARY}
-        ${COCOA_LIBRARY}
+        ${FOUNDATION_LIBRARY}
     )
 elseif (UNIX)
     list(APPEND WTF_SOURCES

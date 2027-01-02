@@ -75,10 +75,6 @@ set(WebCore_USER_AGENT_SCRIPTS_DEPENDENCIES ${WEBCORE_DIR}/platform/java/RenderT
 
 add_definitions(-DIMAGEIO=1)
 
-list(APPEND WebCore_LIBRARIES
-    ${JAVA_JVM_LIBRARY}
-)
-
 add_definitions(-DSTATICALLY_LINKED_WITH_JavaScriptCore)
 add_definitions(-DSTATICALLY_LINKED_WITH_WTF)
 if (USE_SYSTEM_MALLOC)
